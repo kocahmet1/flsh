@@ -12,6 +12,7 @@ const mockGetDownloadURL = jest.fn();
 const mockGetMetadata = jest.fn();
 const mockStorageRef = jest.fn((_storage, path) => ({ fullPath: path }));
 const mockDbRef = jest.fn((_db, path) => ({ path }));
+const mockDbGet = jest.fn();
 const mockDbUpdate = jest.fn();
 let mockCloudEnabled = true;
 
@@ -28,6 +29,7 @@ jest.mock('firebase/storage', () => ({
 }));
 
 jest.mock('firebase/database', () => ({
+  get: (...args) => mockDbGet(...args),
   ref: (...args) => mockDbRef(...args),
   update: (...args) => mockDbUpdate(...args),
 }));
@@ -173,6 +175,7 @@ describe('deckAudioExport', () => {
     mockUploadBytes.mockResolvedValue({});
     mockGetDownloadURL.mockRejectedValue({ code: 'storage/object-not-found', message: 'Not found' });
     mockGetMetadata.mockResolvedValue({ size: 123456, customMetadata: {} });
+    mockDbGet.mockResolvedValue({ val: () => null });
     mockDbUpdate.mockResolvedValue(undefined);
   });
 
@@ -366,6 +369,58 @@ describe('deckAudioExport', () => {
     expect(result.cardCount).toBe(2);
     expect(result.clipCount).toBe(6);
     expect(result.filename).toBe('Mixed-Deck-unknown-cards.mp3');
+  });
+
+  it('loads and merges audio stored in the external cardMedia node', async () => {
+    const colleagueAudio = defaultDeckMedia.cards.colleague.audio;
+    const deck = {
+      id: 'deck-ext-media',
+      name: 'Separated Media Deck',
+      cards: [
+        {
+          id: 'card_ext_1',
+          _dbId: 'card_ext_1',
+          front: 'colleague',
+          back: 'iş arkadaşı',
+          sampleSentence: 'She met her colleague.',
+          isKnown: false,
+          audioGeneratedAt: '2026-01-01T00:00:00.000Z',
+          media: {
+            wordAudioData: true,
+            definitionAudioData: true,
+            sentenceAudioData: true,
+          },
+        },
+      ],
+    };
+
+    const summary = getExportScopeSummary(deck, 'all');
+    expect(summary.cardsWithAudioCount).toBe(1);
+    expect(summary.totalClips).toBe(3);
+
+    mockDbGet.mockResolvedValueOnce({
+      val: () => ({
+        wordAudioData: colleagueAudio.word,
+        definitionAudioData: colleagueAudio.definition,
+        sentenceAudioData: colleagueAudio.sentence,
+      }),
+    });
+    mockGetDownloadURL
+      .mockRejectedValueOnce({ code: 'storage/object-not-found' })
+      .mockResolvedValueOnce('https://firebasestorage.googleapis.com/ext-compiled.mp3');
+
+    const result = await prepareDeckAudioMp3(deck, { mode: 'all' });
+    expect(result.cardCount).toBe(1);
+    expect(result.clipCount).toBe(3);
+    expect(result.cachedInCloud).toBe(true);
+    expect(mockDbRef).toHaveBeenCalledWith(
+      expect.anything(),
+      'users/student-123/cardMedia/deck-ext-media/card_ext_1'
+    );
+
+    const reparsed = extractMp3Frames(result.buffer);
+    const id3Offset = skipId3v2Header(result.buffer);
+    expect(reparsed.totalBytes).toBe(result.buffer.length - id3Offset);
   });
 
   it('signals CACHE_STALE when a cached Storage URL returns 404 during browser download', async () => {

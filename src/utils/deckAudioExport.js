@@ -3,6 +3,8 @@ import { ref as storageRef, uploadBytes, getDownloadURL, getMetadata } from 'fir
 import { ref as dbRef, update } from 'firebase/database';
 import { auth, db, storage } from '../firebase/config';
 import { isCloudEnabled } from '../repositories';
+import { AUDIO_TYPES, cardHasAudio, mediaVersionKey } from './cardMedia';
+import { cardKeyOf, loadCardMedia } from './cardMediaStore';
 import { mergeMp3Segments } from './mp3Concat';
 
 export const DECK_AUDIO_EXPORT_VERSION = 'v1';
@@ -101,32 +103,21 @@ function getNormalizedCards(deck) {
 /**
  * Extract the ordered listening flow entries for a single card:
  * word -> definition -> sample sentence.
+ * Supports both inline card fields and clips stored in the separate cardMedia node.
  */
 export function getCardAudioEntries(card) {
   if (!card) return [];
   const entries = [];
 
-  if (card.wordAudioUrl || card.wordAudioData) {
+  for (const type of AUDIO_TYPES) {
+    if (!cardHasAudio(card, type)) continue;
+    const url = card[`${type}AudioUrl`] || null;
+    const data = card[`${type}AudioData`] || null;
     entries.push({
-      type: 'word',
-      url: card.wordAudioUrl || null,
-      data: card.wordAudioData || null,
-    });
-  }
-
-  if (card.definitionAudioUrl || card.definitionAudioData) {
-    entries.push({
-      type: 'definition',
-      url: card.definitionAudioUrl || null,
-      data: card.definitionAudioData || null,
-    });
-  }
-
-  if (card.sentenceAudioUrl || card.sentenceAudioData) {
-    entries.push({
-      type: 'sentence',
-      url: card.sentenceAudioUrl || null,
-      data: card.sentenceAudioData || null,
+      type,
+      url,
+      data,
+      isExternal: !url && !data,
     });
   }
 
@@ -204,6 +195,9 @@ export function computeExportSignature(cardsWithAudio) {
 
   for (const item of cardsWithAudio) {
     const entryKeys = item.entries.map((entry) => {
+      if (entry.isExternal) {
+        return `${entry.type}:ext:${cardKeyOf(item.card)}:${mediaVersionKey(item.card)}`;
+      }
       if (entry.url && !entry.url.startsWith('data:')) {
         return `${entry.type}:u:${entry.url}`;
       }
@@ -738,10 +732,24 @@ export async function prepareDeckAudioMp3(deck, options = {}) {
     summary.cardsWithAudio,
     FETCH_CONCURRENCY,
     async (cardItem) => {
+      const needsExternalMedia = cardItem.entries.some((entry) => entry.isExternal);
+      const resolvedMedia = needsExternalMedia
+        ? await loadCardMedia(deck?.id, cardItem.card)
+        : null;
+
       const loadedEntries = [];
       for (const entry of cardItem.entries) {
+        const sourceEntry =
+          entry.isExternal && resolvedMedia
+            ? {
+                type: entry.type,
+                url: resolvedMedia[`${entry.type}AudioUrl`] || null,
+                data: resolvedMedia[`${entry.type}AudioData`] || null,
+              }
+            : entry;
+
         try {
-          const bytes = await loadAudioEntryBytes(entry);
+          const bytes = await loadAudioEntryBytes(sourceEntry);
           if (bytes && bytes.length > 0) {
             loadedEntries.push({ type: entry.type, data: bytes });
           }
