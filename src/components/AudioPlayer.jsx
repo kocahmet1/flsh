@@ -1,5 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ActivityIndicator,
+  Platform,
+  useWindowDimensions,
+} from 'react-native';
 import { Audio } from 'expo-av';
 import { MaterialIcons } from '@expo/vector-icons';
 import { cacheAudioFile } from '../utils/audioGeneration';
@@ -10,7 +18,16 @@ import { loadCardMedia } from '../utils/cardMediaStore';
  * AudioPlayer component for playing flashcard audio in sequence
  * Plays word -> definition -> sentence for each card like a playlist
  */
-export default function AudioPlayer({ cards, deckId, currentCardIndex, onPlaybackComplete, onAudioChange }) {
+export default function AudioPlayer({
+  cards,
+  deckId,
+  currentCardIndex,
+  onPlaybackComplete,
+  onAudioChange,
+  onDownloadPress,
+}) {
+  const { width: windowWidth } = useWindowDimensions();
+  const isCompactWidth = windowWidth < 520;
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [currentAudioType, setCurrentAudioType] = useState(null); // 'word', 'definition', or 'sentence'
@@ -300,58 +317,79 @@ export default function AudioPlayer({ cards, deckId, currentCardIndex, onPlaybac
     <View style={styles.container}>
       {/* Control Buttons */}
       <View style={styles.controlsContainer}>
-        {!isPlaying && !isLoading ? (
-          <TouchableOpacity 
-            style={styles.playButton} 
-            onPress={startPlayback}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons name="play-circle-filled" size={36} color="#10B981" />
-          </TouchableOpacity>
-        ) : (
-          <>
-            {isLoading ? (
-              <View style={styles.loadingContainer}>
-                <ActivityIndicator size="small" color="#10B981" />
-              </View>
-            ) : (
-              <View style={styles.playbackControls}>
-                <TouchableOpacity 
-                  onPress={togglePause}
-                  style={styles.controlButton}
-                  activeOpacity={0.7}
-                >
-                  <MaterialIcons 
-                    name={isPlaying ? "pause-circle-filled" : "play-circle-filled"} 
-                    size={36} 
-                    color="#10B981" 
-                  />
-                </TouchableOpacity>
+        {onDownloadPress ? <View style={styles.sideSlot} /> : null}
 
-                <TouchableOpacity 
-                  onPress={skipNext}
-                  style={styles.controlButton}
-                  activeOpacity={0.7}
-                  disabled={currentTrackIndexRef.current >= playbackQueueRef.current.length - 1}
-                >
-                  <MaterialIcons 
-                    name="skip-next" 
-                    size={32} 
-                    color={currentTrackIndexRef.current >= playbackQueueRef.current.length - 1 ? "#94A3B8" : "#10B981"} 
-                  />
-                </TouchableOpacity>
+        <View style={styles.centerSlot}>
+          {!isPlaying && !isLoading ? (
+            <TouchableOpacity 
+              style={styles.playButton} 
+              onPress={startPlayback}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons name="play-circle-filled" size={36} color="#10B981" />
+            </TouchableOpacity>
+          ) : (
+            <>
+              {isLoading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="small" color="#10B981" />
+                </View>
+              ) : (
+                <View style={styles.playbackControls}>
+                  <TouchableOpacity 
+                    onPress={togglePause}
+                    style={styles.controlButton}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialIcons 
+                      name={isPlaying ? "pause-circle-filled" : "play-circle-filled"} 
+                      size={36} 
+                      color="#10B981" 
+                    />
+                  </TouchableOpacity>
 
-                <TouchableOpacity 
-                  onPress={stopPlayback}
-                  style={styles.controlButton}
-                  activeOpacity={0.7}
-                >
-                  <MaterialIcons name="stop" size={32} color="#EF4444" />
-                </TouchableOpacity>
-              </View>
-            )}
-          </>
-        )}
+                  <TouchableOpacity 
+                    onPress={skipNext}
+                    style={styles.controlButton}
+                    activeOpacity={0.7}
+                    disabled={currentTrackIndexRef.current >= playbackQueueRef.current.length - 1}
+                  >
+                    <MaterialIcons 
+                      name="skip-next" 
+                      size={32} 
+                      color={currentTrackIndexRef.current >= playbackQueueRef.current.length - 1 ? "#94A3B8" : "#10B981"} 
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity 
+                    onPress={stopPlayback}
+                    style={styles.controlButton}
+                    activeOpacity={0.7}
+                  >
+                    <MaterialIcons name="stop" size={32} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
+              )}
+            </>
+          )}
+        </View>
+
+        {onDownloadPress ? (
+          <View style={[styles.sideSlot, styles.rightSlot]}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Download deck MP3"
+              style={[styles.downloadButton, isCompactWidth && styles.downloadButtonCompact]}
+              onPress={onDownloadPress}
+              activeOpacity={0.75}
+            >
+              <MaterialIcons name="download" size={18} color="#34D399" />
+              <Text style={styles.downloadButtonText}>
+                {isCompactWidth ? 'MP3' : 'Download MP3'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -382,10 +420,44 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   controlsContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     height: 44,
     minHeight: 44,
+    gap: 8,
+  },
+  sideSlot: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  rightSlot: {
+    justifyContent: 'flex-end',
+  },
+  centerSlot: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  downloadButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.38)',
+  },
+  downloadButtonCompact: {
+    paddingHorizontal: 10,
+    gap: 4,
+  },
+  downloadButtonText: {
+    color: '#ECFDF5',
+    fontSize: 12,
+    fontWeight: '700',
   },
   playButton: {
     alignItems: 'center',

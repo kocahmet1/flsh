@@ -15,6 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import FlashCard from '../../../src/components/FlashCard.js';
 import AudioPlayer from '../../../src/components/AudioPlayer';
+import DeckAudioDownloadModal from '../../../src/components/DeckAudioDownloadModal';
 import { useDeck } from '../../../src/hooks/useDeck';
 import { useCardMedia } from '../../../src/hooks/useCardMedia';
 import { prefetchCardMedia } from '../../../src/utils/cardMediaStore';
@@ -27,7 +28,7 @@ export default function StudyScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const c = theme.colors;
   const styles = useMemo(() => createStyles(c, theme.name === 'dark'), [c, theme.name]);
-  const { deck, loading, updateCardStatus } = useDeck(id);
+  const { deck, loading, updateCardStatus, refreshDeck } = useDeck(id);
   const { recordStudySession } = useTracking();
   const isAllCardsMode = mode === 'all';
 
@@ -37,6 +38,7 @@ export default function StudyScreen() {
   const [cardStageHeight, setCardStageHeight] = useState(0);
   const [audioPlayingForCard, setAudioPlayingForCard] = useState<number | null>(null);
   const [isExpelling, setIsExpelling] = useState(false);
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   const handleAudioChange = ({ cardIndex, audioType, text }: { cardIndex: number; audioType: string; text: string }) => {
     console.log(`[StudyScreen] Audio change: card ${cardIndex}, type: ${audioType}`);
@@ -353,6 +355,7 @@ export default function StudyScreen() {
             currentCardIndex={currentIndex}
             onPlaybackComplete={() => console.log('Playback completed!')}
             onAudioChange={handleAudioChange}
+            onDownloadPress={() => setShowDownloadModal(true)}
           />
         </View>
       )}
@@ -461,6 +464,13 @@ export default function StudyScreen() {
           <MaterialCommunityIcons name="chevron-right" size={18} color={c.text} />
         </TouchableOpacity>
       </View>
+
+      <DeckAudioDownloadModal
+        visible={showDownloadModal}
+        deck={deck}
+        onClose={() => setShowDownloadModal(false)}
+        onCacheUpdated={refreshDeck}
+      />
     </LinearGradient>
   );
 }
