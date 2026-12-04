@@ -16,6 +16,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useDeck } from '../../../src/hooks/useDeck';
 import { deleteDeck } from '../../../src/utils/cloudDecks';
 import { playSound } from '../../../src/utils/audioPlayback';
+import DeckAudioDownloadModal from '../../../src/components/DeckAudioDownloadModal';
 import { cardHasAnyAudio, cardHasAudio } from '../../../src/utils/cardMedia';
 import { loadCardMedia } from '../../../src/utils/cardMediaStore';
 
@@ -89,6 +90,7 @@ export default function DeckDetailScreen() {
 
   const [generatingAudio, setGeneratingAudio] = useState(false);
   const [audioProgress, setAudioProgress] = useState({ current: 0, total: 0 });
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   const handleGenerateAudio = async () => {
     if (!deck) return;
@@ -388,6 +390,18 @@ export default function DeckDetailScreen() {
                     </>
                   )}
                 </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.secondaryAction,
+                    (!totalCards || generatingAudio) && styles.disabledAction,
+                  ]}
+                  onPress={() => setShowDownloadModal(true)}
+                  disabled={!totalCards || generatingAudio}
+                >
+                  <MaterialCommunityIcons name="download" size={17} color={PALETTE.text} />
+                  <Text style={styles.secondaryActionText}>Download MP3</Text>
+                </TouchableOpacity>
               </View>
             </View>
 
@@ -418,6 +432,14 @@ export default function DeckDetailScreen() {
             <Text style={styles.deleteDeckText}>Delete Deck</Text>
           </TouchableOpacity>
         }
+      />
+
+      <DeckAudioDownloadModal
+        visible={showDownloadModal}
+        deck={deck}
+        onClose={() => setShowDownloadModal(false)}
+        onCacheUpdated={refreshDeck}
+        onGenerateAudio={handleGenerateAudio}
       />
     </LinearGradient>
   );
